@@ -3,12 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
 concurrency:
   group: ci-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   test:
@@ -29,8 +33,26 @@ jobs:
       - name: Test
         run: for t in tests/test_*.py; do python "$t" || exit 1; done
 
+  image_meta:
+    name: Compute image metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - name: Generate image tag
+        id: meta
+        run: |
+          timestamp="$(date -u +%Y%m%d-%H%M%S)"
+          short_sha="$(echo "${GITHUB_SHA}" | cut -c1-12)"
+          echo "image_tag=build-${timestamp}-${short_sha}" >> "${GITHUB_OUTPUT}"
+
   build:
     name: Build (${{ matrix.arch }})
+    # Not gated on `test`: building concurrently saves time. The gate is
+    # `manifest`, so `:latest` and the manifest tags only exist for green commits.
+    # Treat the per-arch tags as build output, never as something to deploy.
+    needs: [image_meta]
     strategy:
       matrix:
         include:
@@ -42,10 +64,56 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Proves the image assembles. Nothing is pushed: users build from a release tag.
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build Docker image
-        run: docker build --provenance=false -t clickstack-hotdata:ci .
+        run: |
+          docker build --provenance=false -t ${IMAGE}:${{ needs.image_meta.outputs.image_tag }}-${{ matrix.arch }} .
+      # A PR build proves the image assembles. It does not push.
+      - name: Push Docker image
+        if: github.event_name == 'push'
+        run: |
+          docker push ${IMAGE}:${{ needs.image_meta.outputs.image_tag }}-${{ matrix.arch }}
+
+  manifest:
+    name: Create multi-arch manifest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    needs: [build, image_meta, test]
+    # Publishing guard: only main and release tags publish, never a branch or a PR.
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create and push multi-arch manifests
+        env:
+          BUILD_TAG: ${{ needs.image_meta.outputs.image_tag }}
+        run: |
+          # build-<time>-<sha>: what the Helm chart and release workflows pin.
+          # v1.2.3: the release, on a version tag. latest: main only.
+          tags="${BUILD_TAG}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then tags="${tags} ${GITHUB_REF_NAME}"; fi
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then tags="${tags} latest"; fi
+          for tag in ${tags}; do
+            docker manifest create ${IMAGE}:${tag} \
+              ${IMAGE}:${BUILD_TAG}-amd64 \
+              ${IMAGE}:${BUILD_TAG}-arm64
+            docker manifest push ${IMAGE}:${tag}
+          done
