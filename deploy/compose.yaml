@@ -1,0 +1,49 @@
+# ClickStack (app + MongoDB) running against Hotdata through the bridge.
+# Settings come from deploy/.env (copy .env.example). Run from this directory:
+#   docker compose up -d
+services:
+  bridge:
+    image: clickstack-hotdata:local
+    build: ..
+    environment:
+      HOTDATA_URL: ${HOTDATA_URL:?set HOTDATA_URL in .env}
+      HOTDATA_API_KEY: ${HOTDATA_API_KEY:-}
+      HOTDATA_WORKSPACE: ${HOTDATA_WORKSPACE:-}
+      HOTDATA_DATABASE_ID: ${HOTDATA_DATABASE_ID:?set HOTDATA_DATABASE_ID in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  db:
+    image: mongo:5.0.32-focal
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+  app:
+    image: docker.clickhouse.com/clickhouse/clickstack:2
+    ports:
+      - "127.0.0.1:${CLICKSTACK_PORT:-8080}:${CLICKSTACK_PORT:-8080}"
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Must be the address the browser uses; the session cookie is set for this host.
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      HYPERDX_API_PORT: "8000"
+      HYPERDX_APP_PORT: ${CLICKSTACK_PORT:-8080}
+      HYPERDX_APP_URL: http://localhost
+      HYPERDX_LOG_LEVEL: info
+      MONGO_URI: mongodb://db:27017/hyperdx
+      SERVER_URL: http://127.0.0.1:8000
+      USAGE_STATS_ENABLED: "false"
+      EXPRESS_SESSION_SECRET: ${EXPRESS_SESSION_SECRET:-change-me}
+      DEFAULT_CONNECTIONS: '[{"name": "hotdata", "host": "http://bridge:8123", "username": "default", "password": ""}]'
+      DEFAULT_SOURCES: '[{"from": {"databaseName": "default", "tableName": "otel_logs"}, "kind": "log", "name": "Logs", "timestampValueExpression": "TimestampTime", "displayedTimestampValueExpression": "Timestamp", "implicitColumnExpression": "Body", "serviceNameExpression": "ServiceName", "bodyExpression": "Body", "eventAttributesExpression": "LogAttributes", "resourceAttributesExpression": "ResourceAttributes", "defaultTableSelectExpression": "Timestamp,ServiceName,SeverityText,Body", "severityTextExpression": "SeverityText", "severityNumberExpression": "SeverityNumber", "eventNameExpression": "EventName", "traceIdExpression": "TraceId", "spanIdExpression": "SpanId", "connection": "hotdata", "traceSourceId": "Traces", "metricSourceId": "Metrics"}, {"from": {"databaseName": "default", "tableName": "otel_traces"}, "kind": "trace", "name": "Traces", "timestampValueExpression": "Timestamp", "displayedTimestampValueExpression": "Timestamp", "implicitColumnExpression": "SpanName", "serviceNameExpression": "ServiceName", "eventAttributesExpression": "SpanAttributes", "resourceAttributesExpression": "ResourceAttributes", "defaultTableSelectExpression": "Timestamp,ServiceName,StatusCode,round(Duration/1e6),SpanName", "traceIdExpression": "TraceId", "spanIdExpression": "SpanId", "durationExpression": "Duration", "durationPrecision": 9, "parentSpanIdExpression": "ParentSpanId", "spanNameExpression": "SpanName", "spanKindExpression": "SpanKind", "statusCodeExpression": "StatusCode", "statusMessageExpression": "StatusMessage", "connection": "hotdata", "logSourceId": "Logs", "metricSourceId": "Metrics"}, {"from": {"databaseName": "default", "tableName": ""}, "kind": "metric", "name": "Metrics", "timestampValueExpression": "TimeUnix", "resourceAttributesExpression": "ResourceAttributes", "metricTables": {"gauge": "otel_metrics_gauge", "histogram": "otel_metrics_histogram", "sum": "otel_metrics_sum"}, "connection": "hotdata", "logSourceId": "Logs"}]'
+    depends_on:
+      bridge:
+        condition: service_healthy
+      db:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+bridge.log.jsonl
+bridge.stderr
+.DS_Store
+build/
+*.egg-info/

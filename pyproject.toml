@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clickstack-hotdata"
+version = "0.1.0"
+description = "ClickHouse-compatible HTTP endpoint for ClickStack, backed by Hotdata"
+requires-python = ">=3.10"
+dynamic = ["dependencies"]
+
+[tool.setuptools]
+py-modules = ["bridge"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }

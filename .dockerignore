@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+pw-browsers
+__pycache__
+*.pyc
+*.jsonl
+bench
+tests
+data
+data-small
+data-large
+deploy
+shots

@@ -1,0 +1,3 @@
+hotdata[arrow]>=0.15.1
+pyarrow
+urllib3

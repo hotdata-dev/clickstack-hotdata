@@ -1,0 +1,70 @@
+[
+  {
+    "from": {
+      "databaseName": "default",
+      "tableName": "otel_logs"
+    },
+    "kind": "log",
+    "name": "Logs",
+    "timestampValueExpression": "TimestampTime",
+    "displayedTimestampValueExpression": "Timestamp",
+    "implicitColumnExpression": "Body",
+    "serviceNameExpression": "ServiceName",
+    "bodyExpression": "Body",
+    "eventAttributesExpression": "LogAttributes",
+    "resourceAttributesExpression": "ResourceAttributes",
+    "defaultTableSelectExpression": "Timestamp,ServiceName,SeverityText,Body",
+    "severityTextExpression": "SeverityText",
+    "severityNumberExpression": "SeverityNumber",
+    "eventNameExpression": "EventName",
+    "traceIdExpression": "TraceId",
+    "spanIdExpression": "SpanId",
+    "connection": "hotdata",
+    "traceSourceId": "Traces",
+    "metricSourceId": "Metrics"
+  },
+  {
+    "from": {
+      "databaseName": "default",
+      "tableName": "otel_traces"
+    },
+    "kind": "trace",
+    "name": "Traces",
+    "timestampValueExpression": "Timestamp",
+    "displayedTimestampValueExpression": "Timestamp",
+    "implicitColumnExpression": "SpanName",
+    "serviceNameExpression": "ServiceName",
+    "eventAttributesExpression": "SpanAttributes",
+    "resourceAttributesExpression": "ResourceAttributes",
+    "defaultTableSelectExpression": "Timestamp,ServiceName,StatusCode,round(Duration/1e6),SpanName",
+    "traceIdExpression": "TraceId",
+    "spanIdExpression": "SpanId",
+    "durationExpression": "Duration",
+    "durationPrecision": 9,
+    "parentSpanIdExpression": "ParentSpanId",
+    "spanNameExpression": "SpanName",
+    "spanKindExpression": "SpanKind",
+    "statusCodeExpression": "StatusCode",
+    "statusMessageExpression": "StatusMessage",
+    "connection": "hotdata",
+    "logSourceId": "Logs",
+    "metricSourceId": "Metrics"
+  },
+  {
+    "from": {
+      "databaseName": "default",
+      "tableName": ""
+    },
+    "kind": "metric",
+    "name": "Metrics",
+    "timestampValueExpression": "TimeUnix",
+    "resourceAttributesExpression": "ResourceAttributes",
+    "metricTables": {
+      "gauge": "otel_metrics_gauge",
+      "histogram": "otel_metrics_histogram",
+      "sum": "otel_metrics_sum"
+    },
+    "connection": "hotdata",
+    "logSourceId": "Logs"
+  }
+]
