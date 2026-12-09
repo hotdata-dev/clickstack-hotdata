@@ -27,7 +27,7 @@ Build the image from a release tag, then run it:
 
 ```bash
 docker build -t clickstack-hotdata \
-  https://github.com/hotdata-dev/clickstack-hotdata.git#v0.1.0
+  https://github.com/hotdata-dev/clickstack-hotdata.git#v0.1.1
 
 docker run -d --name hotdata-bridge -p 127.0.0.1:8123:8123 \
   -e HOTDATA_URL=https://<your-hotdata-url> \
