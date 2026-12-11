@@ -137,5 +137,7 @@ tested 2.44.0), the Filters panel on the Search page showed "No filters availabl
 `mapFilter((k, v) -> …)`, and the engine (`runtimedb:licensed-20261208-174631-0522a48e139e`) answers
 `could not transpile clickhouse SQL to HotSQL: ClickHouse lambda in mapFilter()`. The page still worked; the
 browser console showed one 500 error. The manifest and `deploy/compose.yaml` now pin `clickstack:2.44.0`, whose
-filter queries are plain `LogAttributes['key']` lookups in the earlier benchmark replays. That pin has not been
-run on Talos yet. A newer ClickStack needs `mapFilter` support in the engine's ClickHouse dialect.
+filter queries are plain `LogAttributes['key']` lookups. Checked on a second, fresh Talos cluster with
+the pinned manifest from this page: the Filters panel lists ResourceAttributes, ScopeAttributes and
+LogAttributes, and the bridge log showed 192 queries, none failed and none with `mapFilter`. A newer ClickStack
+needs `mapFilter` support in the engine's ClickHouse dialect.
