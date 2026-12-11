@@ -77,6 +77,8 @@ port; with `http://localhost:8080` set, a browser on `http://127.0.0.1:8080` log
 
 To run a new ClickStack and the bridge together instead, use the Docker Compose example in
 [deploy/README.md](deploy/README.md).
+To run Hotdata, the bridge and ClickStack in Kubernetes (tested on Talos), see
+[deploy/kubernetes/README.md](deploy/kubernetes/README.md).
 
 ## Load your data
 
@@ -87,7 +89,7 @@ Load the five tables with your usual Hotdata ingest, for example Parquet files e
 
 Do these on the Hotdata side:
 
-- Turn the engine's liquid cache off. It was faster, and under load the cache-on engine ran out of memory
+- Turn the engine's liquid cache off (`runtimedb.liquidCache.enabled=false` in the `hotdata-core` chart). It was faster, and under load the cache-on engine ran out of memory
   in our tests.
 - Load the logs' `Body` column as indexed text. It makes word search about 30% faster.
 - Leave the engine's ID index off. It made trace lookups slower.

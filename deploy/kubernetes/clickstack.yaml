@@ -1,0 +1,152 @@
+# ClickStack (app + MongoDB) on Hotdata through the bridge, for Kubernetes (tested on Talos).
+#
+# Before applying:
+#   kubectl create namespace clickstack
+#   kubectl -n clickstack create configmap clickstack-sources \
+#     --from-file=DEFAULT_SOURCES=<compact copy of deploy/clickstack-sources.json>
+#   kubectl -n clickstack create secret generic bridge-hotdata \
+#     --from-literal=HOTDATA_DATABASE_ID=<database id> [--from-literal=HOTDATA_API_KEY=<key>]
+# Then edit HOTDATA_URL below and apply this file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bridge
+  namespace: clickstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bridge}
+  template:
+    metadata:
+      labels: {app: bridge}
+    spec:
+      # A Service named "bridge" would otherwise inject BRIDGE_PORT=tcp://..., which the bridge reads as its port.
+      enableServiceLinks: false
+      containers:
+        - name: bridge
+          image: ghcr.io/hotdata-dev/clickstack-hotdata:v0.1.1
+          ports:
+            - containerPort: 8123
+          env:
+            - name: HOTDATA_URL
+              value: http://hotdata-core.hotdata.svc:3000
+            - name: HOTDATA_DATABASE_ID
+              valueFrom:
+                secretKeyRef: {name: bridge-hotdata, key: HOTDATA_DATABASE_ID}
+            - name: HOTDATA_API_KEY
+              valueFrom:
+                secretKeyRef: {name: bridge-hotdata, key: HOTDATA_API_KEY, optional: true}
+          readinessProbe:
+            httpGet: {path: /ping, port: 8123}
+          livenessProbe:
+            httpGet: {path: /ping, port: 8123}
+            initialDelaySeconds: 10
+---
+# ClusterIP only: the bridge has no authentication.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bridge
+  namespace: clickstack
+spec:
+  selector: {app: bridge}
+  ports:
+    - port: 8123
+      targetPort: 8123
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-data
+  namespace: clickstack
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: clickstack
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: db}
+  template:
+    metadata:
+      labels: {app: db}
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:5.0.32-focal
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - {name: data, mountPath: /data/db}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: mongo-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: clickstack
+spec:
+  selector: {app: db}
+  ports:
+    - port: 27017
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: clickstack
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: app}
+  template:
+    metadata:
+      labels: {app: app}
+    spec:
+      containers:
+        - name: clickstack
+          image: docker.clickhouse.com/clickhouse/clickstack:2
+          ports:
+            - {containerPort: 8080, name: ui}
+            - {containerPort: 8000, name: api}
+          env:
+            # The address your browser uses. The session cookie is set for this host.
+            - {name: FRONTEND_URL, value: "http://localhost:8080"}
+            - {name: HYPERDX_API_PORT, value: "8000"}
+            - {name: HYPERDX_APP_PORT, value: "8080"}
+            - {name: HYPERDX_APP_URL, value: "http://localhost"}
+            - {name: HYPERDX_LOG_LEVEL, value: info}
+            - {name: MONGO_URI, value: "mongodb://db:27017/hyperdx"}
+            - {name: SERVER_URL, value: "http://127.0.0.1:8000"}
+            - {name: USAGE_STATS_ENABLED, value: "false"}
+            - {name: EXPRESS_SESSION_SECRET, value: change-me}
+            - name: DEFAULT_CONNECTIONS
+              value: '[{"name": "hotdata", "host": "http://bridge:8123", "username": "default", "password": ""}]'
+            - name: DEFAULT_SOURCES
+              valueFrom:
+                configMapKeyRef: {name: clickstack-sources, key: DEFAULT_SOURCES}
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+            initialDelaySeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: clickstack
+spec:
+  selector: {app: app}
+  ports:
+    - {name: ui, port: 8080}
+    - {name: api, port: 8000}
