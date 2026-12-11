@@ -116,7 +116,9 @@ spec:
     spec:
       containers:
         - name: clickstack
-          image: docker.clickhouse.com/clickhouse/clickstack:2
+          # Pinned to the version the bridge was tested with. The floating tag :2 moved on to a ClickStack that
+          # sends mapFilter lambdas, which the engine does not translate (the Filters panel stays empty).
+          image: docker.clickhouse.com/clickhouse/clickstack:2.44.0
           ports:
             - {containerPort: 8080, name: ui}
             - {containerPort: 8000, name: api}

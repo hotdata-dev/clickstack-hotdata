@@ -77,8 +77,8 @@ kubectl -n hotdata get deploy hotdata-core -o jsonpath='{.spec.template.spec.sec
 # {"seccompProfile":{"type":"RuntimeDefault"}}
 ```
 
-This chart sends traces and logs, including SQL text, to `https://telemetry.hotdata.dev` unless you set
-`telemetry.omitSql=true`. For production, use external Postgres, Redis and object storage and turn on auth.
+This chart sends traces and logs, including SQL text, to `https://telemetry.hotdata.dev`. Add
+`telemetry: {omitSql: true}` to the values file to leave the SQL text out. For production, use external Postgres, Redis and object storage and turn on auth.
 
 ## 3. Load the OTel tables
 
@@ -108,8 +108,9 @@ The bridge image `ghcr.io/hotdata-dev/clickstack-hotdata` is public, so the clus
 The bridge Service is ClusterIP only: the bridge has no authentication.
 
 The manifest sets `enableServiceLinks: false` on the bridge pod. Without it, Kubernetes injects
-`BRIDGE_PORT=tcp://…` (because the Service is named `bridge`) and the bridge exits with
-`ValueError: invalid literal for int()`.
+`BRIDGE_PORT=tcp://…` (because the Service is named `bridge`) and bridge `v0.1.1` exits with
+`ValueError: invalid literal for int()`. A later version ignores a `BRIDGE_PORT` that is not a number; keep the
+setting anyway.
 
 ## 5. Open ClickStack
 
@@ -129,7 +130,10 @@ On the setup above, ClickStack signed in and showed the Logs search (11,466 rows
 the window, with the histogram) and the Services dashboard (error rate, throughput, latency, top endpoints).
 Queries through the bridge returned the loaded counts.
 
-Known gap: ClickStack's Filters panel on the Search page shows "No filters available". Its query uses
+Known gap, and the fix applied here: with the floating image tag `clickstack:2` (a newer ClickStack than the
+tested 2.44.0), the Filters panel on the Search page showed "No filters available". Its query uses
 `mapFilter((k, v) -> …)`, and the engine (`runtimedb:licensed-20261208-174631-0522a48e139e`) answers
-`could not transpile clickhouse SQL to HotSQL: ClickHouse lambda in mapFilter()`. The page still works; the
-ClickStack UI shows one 500 error in the browser console.
+`could not transpile clickhouse SQL to HotSQL: ClickHouse lambda in mapFilter()`. The page still worked; the
+browser console showed one 500 error. The manifest and `deploy/compose.yaml` now pin `clickstack:2.44.0`, whose
+filter queries are plain `LogAttributes['key']` lookups in the earlier benchmark replays. That pin has not been
+run on Talos yet. A newer ClickStack needs `mapFilter` support in the engine's ClickHouse dialect.
