@@ -51,7 +51,19 @@ HOTDATA_URL = os.environ.get("HOTDATA_URL", "http://localhost:3000").rstrip("/")
 DATABASE_ID = os.environ["HOTDATA_DATABASE_ID"]
 API_KEY = os.environ.get("HOTDATA_API_KEY") or None  # empty (e.g. from compose) means no key
 WORKSPACE = os.environ.get("HOTDATA_WORKSPACE")
-PORT = int(os.environ.get("BRIDGE_PORT", "8123"))
+
+
+def port_from_env(value, default=8123):
+    """BRIDGE_PORT as a number. Kubernetes sets BRIDGE_PORT=tcp://ip:port in every pod of a namespace that has a
+    Service named "bridge"; that is not a port, so the default is used."""
+    try:
+        return int(value)
+    except ValueError:
+        print("ignoring BRIDGE_PORT=%r (not a number); listening on %d" % (value, default), file=sys.stderr)
+        return default
+
+
+PORT = port_from_env(os.environ.get("BRIDGE_PORT", "8123"))
 LOG_PATH = os.environ.get("BRIDGE_LOG", "bridge.log.jsonl")
 VERSION = "25.3.1.1"
 TEXT_PLAIN = "text/plain; charset=UTF-8"
