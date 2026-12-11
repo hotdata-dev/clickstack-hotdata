@@ -57,6 +57,8 @@ runtimedb:
     allowUnauthenticated: true     # open API: reach it only from inside the cluster
   liquidCache:
     enabled: false
+telemetry:
+  omitSql: true                    # keep SQL text out of Hotdata's telemetry
 postgres: {mode: bundled}
 redis: {mode: bundled}
 storage: {mode: bundled, bucket: runtimedb}
