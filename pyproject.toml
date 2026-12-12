@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clickstack-hotdata"
-version = "0.1.1"
+version = "0.1.2"
 description = "ClickHouse-compatible HTTP endpoint for ClickStack, backed by Hotdata"
 requires-python = ">=3.10"
 dynamic = ["dependencies"]

@@ -170,7 +170,7 @@ docker run -d --name hotdata-bridge -p 127.0.0.1:8123:8123 \
   -e HOTDATA_API_KEY=<key> \
   -e HOTDATA_WORKSPACE=<workspace id> \
   -e HOTDATA_DATABASE_ID=<database id> \
-  ghcr.io/hotdata-dev/clickstack-hotdata:v0.1.1
+  ghcr.io/hotdata-dev/clickstack-hotdata:v0.1.2
 
 curl http://127.0.0.1:8123/ping     # Ok.
 docker logs -f hotdata-bridge       # one log line per query

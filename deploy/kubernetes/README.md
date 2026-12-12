@@ -111,7 +111,7 @@ The bridge Service is ClusterIP only: the bridge has no authentication.
 
 The manifest sets `enableServiceLinks: false` on the bridge pod. Without it, Kubernetes injects
 `BRIDGE_PORT=tcp://…` (because the Service is named `bridge`) and bridge `v0.1.1` exits with
-`ValueError: invalid literal for int()`. A later version ignores a `BRIDGE_PORT` that is not a number; keep the
+`ValueError: invalid literal for int()`. `v0.1.2` and later ignore a `BRIDGE_PORT` that is not a number; keep the
 setting anyway.
 
 ## 5. Open ClickStack
