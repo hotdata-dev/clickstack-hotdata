@@ -139,5 +139,6 @@ tested 2.44.0), the Filters panel on the Search page showed "No filters availabl
 browser console showed one 500 error. The manifest and `deploy/compose.yaml` now pin `clickstack:2.44.0`, whose
 filter queries are plain `LogAttributes['key']` lookups. Checked on a second, fresh Talos cluster with
 the pinned manifest from this page: the Filters panel lists ResourceAttributes, ScopeAttributes and
-LogAttributes, and the bridge log showed 192 queries, none failed and none with `mapFilter`. A newer ClickStack
-needs `mapFilter` support in the engine's ClickHouse dialect.
+LogAttributes, and the bridge log showed 192 queries, none failed and none with `mapFilter`. The engine
+translates `mapFilter` from runtimedb builds of 2026-12-12 on (hotquery v0.1.3). Keep the pin until your
+chart's engine image is that new.
