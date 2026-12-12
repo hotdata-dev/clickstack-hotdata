@@ -60,8 +60,8 @@ kubectl -n hotdata create secret docker-registry hotdata-registry \
 ```
 
 Write `values.yaml`. This example is the page's evaluation file (everything runs in the cluster), with the
-engine setting for ClickStack added. For production, build the file on the page instead and add the same
-`extraEnv`.
+liquid cache turned off for ClickStack. For production, build the file on the page instead and add the same
+`liquidCache` setting.
 
 ```yaml
 image:
@@ -70,11 +70,11 @@ image:
 runtimedb:
   auth:
     allowUnauthenticated: true      # evaluation only; see "Auth" below
-  extraEnv:
+  liquidCache:
     # Faster on ClickStack's queries. With the cache on, the engine ran out
-    # of memory under concurrent load in our tests.
-    - name: RUNTIMEDB_LIQUID_CACHE__ENABLED
-      value: "false"
+    # of memory under concurrent load in our tests. Off, the engine pod also
+    # runs under the RuntimeDefault seccomp profile (Pod Security baseline).
+    enabled: false
 
 postgres:
   mode: bundled
