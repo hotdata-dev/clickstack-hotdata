@@ -98,6 +98,9 @@ install stops and prints the `gcloud` command that shows them. For this and the 
 Postgres, your bucket, JWT auth, sizing), read the chart's documentation:
 `helm show readme oci://registry.hotdata.dev/hotdata/hotdata-core`.
 
+On Talos, prepare the cluster first (a StorageClass, and scheduling on a single control-plane node): see
+[deploy/kubernetes/README.md](deploy/kubernetes/README.md).
+
 #### 3. Load ClickStack's tables
 
 Use the `hotdata` CLI with `HOTDATA_API_URL` set to your engine, for example to load Parquet files exported
