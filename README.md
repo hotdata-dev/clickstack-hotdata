@@ -176,7 +176,8 @@ curl http://127.0.0.1:8123/ping     # Ok.
 docker logs -f hotdata-bridge       # one log line per query
 ```
 
-Load the tables with `hotdata databases load` (step 3 above, without `HOTDATA_API_URL`). Then declare the
+Load the tables with `hotdata databases load` as in step 3, but sign in with `hotdata auth login` instead
+of exporting the three variables: Hotdata cloud needs your real API key and workspace. Then declare the
 rollups once: `docker exec hotdata-bridge python bridge.py --declare-rollups`. On Kubernetes, run the same
 image as a Deployment with these variables and a Service on port 8123. To run ClickStack and the bridge
 together with Docker Compose, see [deploy/README.md](deploy/README.md).
