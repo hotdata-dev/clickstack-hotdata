@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
 
   app:
-    image: docker.clickhouse.com/clickhouse/clickstack:2
+    image: docker.clickhouse.com/clickhouse/clickstack:2.44.0
     ports:
       - "127.0.0.1:${CLICKSTACK_PORT:-8080}:${CLICKSTACK_PORT:-8080}"
       - "127.0.0.1:8000:8000"
