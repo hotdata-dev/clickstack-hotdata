@@ -24,7 +24,18 @@ After a `git pull`, rebuild the bridge image with `docker compose up -d --build`
 
 ## With Hotdata cloud, step by step
 
-1. Sign in and find your workspace id. The CLI is at https://hotdata.dev/install.
+This runs ClickStack on your machine against a database in Hotdata cloud.
+
+You need:
+
+- Docker with Compose
+- A Hotdata account, and the `hotdata` CLI (https://hotdata.dev/install)
+- This repo: `git clone https://github.com/hotdata-dev/clickstack-hotdata && cd clickstack-hotdata/deploy`
+- ClickStack's five OTel tables as Parquet files, one per table
+
+Steps:
+
+1. Sign in and find your workspace id.
 
    ```bash
    hotdata auth login
@@ -42,11 +53,15 @@ After a `git pull`, rebuild the bridge image with `docker compose up -d --build`
    hotdata query -d <database id> 'SELECT count(*) FROM "default".otel_logs'
    ```
 
-3. Create an API key and fill in `.env`. The bridge needs an API key: the CLI's login session does not
-   work for it. In the Hotdata app, open the workspace's API Keys page
-   (`https://app.hotdata.dev/api-keys/<workspace id>/`) and choose Create New API Key. A read key runs
-   queries; declaring rollups needs a key with write access. The workspace id is required with Hotdata
-   cloud; without it every query fails with `workspace_not_found`.
+3. Create an API key and fill in `.env`.
+
+   - Copy the example file: `cp .env.example .env`.
+   - In the Hotdata app, open the workspace's API Keys page
+     (`https://app.hotdata.dev/api-keys/<workspace id>/`) and choose Create New API Key. The CLI's login
+     session does not work for the bridge.
+   - A read key runs queries. Declaring rollups needs a key with write access.
+   - The workspace id is required with Hotdata cloud. Without it every query fails with
+     `workspace_not_found`.
 
    ```bash
    HOTDATA_URL=https://api.hotdata.dev
@@ -62,7 +77,8 @@ After a `git pull`, rebuild the bridge image with `docker compose up -d --build`
    docker compose exec bridge python -c "import urllib.request as u; print(u.urlopen(u.Request('http://127.0.0.1:8123/', data=b'SELECT count() FROM default.otel_logs')).read())"
    ```
 
-5. Open http://localhost:8080 and set the time range to one that holds your data. Search opens on the
+5. Open http://localhost:8080 (`localhost`, not `127.0.0.1`), create the first user, and set the time
+   range to one that holds your data. Search opens on the
    last 15 minutes, so data loaded from files shows no rows until you do. `docker compose logs -f bridge`
    prints one line per query, with `"ok": true` and the row count.
 

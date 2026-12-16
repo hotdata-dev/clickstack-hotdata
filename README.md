@@ -15,7 +15,8 @@ Choose where Hotdata runs:
 | Hotdata runs | Install |
 |---|---|
 | In your own Kubernetes cluster, on-prem or in your cloud account | [Option A: Helm](#option-a-helm-on-your-kubernetes-cluster). The `hotdata-core` chart runs the engine and the bridge |
-| In Hotdata cloud | [Option B: Hotdata cloud](#option-b-hotdata-cloud). You run only the bridge |
+| In Hotdata cloud, with your own ClickStack | [Option B: Hotdata cloud](#option-b-hotdata-cloud). You run only the bridge |
+| In Hotdata cloud, and you want a new ClickStack on your machine | [Docker Compose, step by step](deploy/README.md#with-hotdata-cloud-step-by-step). It runs ClickStack and the bridge together. This is the quickest way to try it |
 
 Both options need ClickStack (tested with 2.44.0) and ClickStack's OTel tables in schema `default` of one
 Hotdata database: `otel_logs`, `otel_traces`, `otel_metrics_gauge`, `otel_metrics_sum` and
