@@ -5,17 +5,59 @@ ClickHouse connection points at `http://bridge:8123`; the bridge sends the queri
 
 ```bash
 cd deploy
-cp .env.example .env     # set HOTDATA_URL, HOTDATA_API_KEY, HOTDATA_DATABASE_ID
-docker compose up -d     # pulls the bridge image; add --build to build it from this repo
+cp .env.example .env     # set HOTDATA_URL, HOTDATA_API_KEY, HOTDATA_WORKSPACE, HOTDATA_DATABASE_ID
+docker compose up -d     # builds the bridge image from this repo the first time
 ```
 
-Open ClickStack at `FRONTEND_URL` (default http://localhost:8080).
+Open ClickStack at `FRONTEND_URL` (default http://localhost:8080) and create the first user. The `hotdata`
+connection and the Logs, Traces and Metrics sources are already there.
 
 `FRONTEND_URL` must be the host and port your browser uses. ClickStack sets its session cookie for that
 host: with `http://localhost:8080`, a browser on `http://127.0.0.1:8080` logs in but every `/api` call stays 401.
 If `HOTDATA_URL` is on your machine, use `http://host.docker.internal:<port>`.
 
-Compose builds the bridge image from this repo (`docker compose up -d --build`).
+After a `git pull`, rebuild the bridge image with `docker compose up -d --build`.
+
+## With Hotdata cloud, step by step
+
+1. Sign in and find your workspace id. The CLI is at https://hotdata.dev/install.
+
+   ```bash
+   hotdata auth login
+   hotdata workspaces list          # the id starts with "work"
+   ```
+
+2. Create a database and load the five tables into schema `default`. The files here are Parquet exported
+   from ClickHouse, one per table.
+
+   ```bash
+   hotdata databases create --name clickstack       # prints the database id, "dbid..."
+   for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
+     hotdata databases tables load $t --database <database id> --schema default --file $t.parquet
+   done
+   hotdata query -d <database id> 'SELECT count(*) FROM "default".otel_logs'
+   ```
+
+3. Fill in `.env`. The bridge needs an API key: the CLI's login session does not work for it. The
+   workspace id is required with Hotdata cloud; without it every query fails with `workspace_not_found`.
+
+   ```bash
+   HOTDATA_URL=https://api.hotdata.dev
+   HOTDATA_API_KEY=<api key>
+   HOTDATA_WORKSPACE=<workspace id>
+   HOTDATA_DATABASE_ID=<database id>
+   ```
+
+4. Start it, and check that the bridge reaches Hotdata:
+
+   ```bash
+   docker compose up -d
+   docker compose exec bridge python -c "import urllib.request as u; print(u.urlopen(u.Request('http://127.0.0.1:8123/', data=b'SELECT count() FROM default.otel_logs')).read())"
+   ```
+
+5. Open http://localhost:8080 and set the time range to one that holds your data. Search opens on the
+   last 15 minutes, so data loaded from files shows no rows until you do. `docker compose logs -f bridge`
+   prints one line per query, with `"ok": true` and the row count.
 
 The bridge has no port on the host; ClickStack reaches it on the compose network. To check it, and to see
 one log line per query:

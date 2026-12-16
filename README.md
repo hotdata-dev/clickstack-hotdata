@@ -177,7 +177,10 @@ docker logs -f hotdata-bridge       # one log line per query
 ```
 
 Load the tables with `hotdata databases load` as in step 3, but sign in with `hotdata auth login` instead
-of exporting the three variables: Hotdata cloud needs your real API key and workspace. Then declare the
+of exporting the three variables: Hotdata cloud needs your real API key and workspace. `hotdata workspaces
+list` prints the workspace id; without it every query fails with `workspace_not_found`. The full sequence,
+from an empty workspace to a running ClickStack, is in
+[deploy/README.md](deploy/README.md#with-hotdata-cloud-step-by-step). Then declare the
 rollups once: `docker exec hotdata-bridge python bridge.py --declare-rollups`. On Kubernetes, run the same
 image as a Deployment with these variables and a Service on port 8123. To run ClickStack and the bridge
 together with Docker Compose, see [deploy/README.md](deploy/README.md).
@@ -247,7 +250,7 @@ Do these on the Hotdata side:
 |---|---|---|
 | `HOTDATA_URL` | `http://localhost:3000` | Hotdata API address |
 | `HOTDATA_API_KEY` | none | API key |
-| `HOTDATA_WORKSPACE` | none | Workspace |
+| `HOTDATA_WORKSPACE` | none | Workspace id. Required with Hotdata cloud |
 | `HOTDATA_DATABASE_ID` | required | Database that holds the OTel tables |
 | `BRIDGE_PORT` | `8123` | Listen port |
 | `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. 2 was best on a 4-CPU engine; a larger engine may want more |
