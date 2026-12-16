@@ -31,13 +31,13 @@ After a `git pull`, rebuild the bridge image with `docker compose up -d --build`
    hotdata workspaces list          # the id starts with "work"
    ```
 
-2. Create a database and load the five tables into schema `default`. The files here are Parquet exported
-   from ClickHouse, one per table.
+2. Create a database and load the five tables into schema `default`. Export one Parquet file per table
+   from your ClickHouse, named `<table>.parquet`.
 
    ```bash
    hotdata databases create --name clickstack       # prints the database id, "dbid..."
    for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
-     hotdata databases tables load $t --database <database id> --schema default --file $t.parquet
+     hotdata databases load --database <database id> --schema default --table $t --file $t.parquet
    done
    hotdata query -d <database id> 'SELECT count(*) FROM "default".otel_logs'
    ```
