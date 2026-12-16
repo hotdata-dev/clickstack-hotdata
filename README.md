@@ -34,6 +34,7 @@ browser ─▶ ClickStack app ─▶ its ClickHouse proxy ─▶ bridge (:8123) 
 - [Hotdata settings for ClickStack](#hotdata-settings-for-clickstack)
 - [Bridge settings](#bridge-settings)
 - [How a request is answered](#how-a-request-is-answered)
+- [Performance](#performance)
 - [Limitations](#limitations)
 - [Security](#security)
 - [Troubleshooting](#troubleshooting)
@@ -235,6 +236,60 @@ Request shapes: `?query=`, body, and multipart (`param_*` fields) with `{name:Ty
 placeholders. A value is filled in as a literal of its type: a number has to be a number,
 an `Array` may hold only literals, and a date, time, UUID or Decimal is cast to its type.
 Errors are returned in ClickHouse's `Code: N. DB::Exception: …` shape.
+
+## Performance
+
+Measured on 2026-12-15 against ClickHouse 26.10 with the same data in both: 1.62M spans and 989k logs over
+six hours. The queries are 79 captured from ClickStack's UI: log search, trace search, the Services
+dashboard and the service map.
+
+| | Setup |
+|---|---|
+| Where | One Kubernetes cluster. The client runs in the cluster |
+| ClickHouse | 26.10, 4 CPUs, 8 GiB |
+| Hotdata engine | 4 CPUs, 8 GiB, same machine type as ClickHouse |
+| Bridge | 0.1.2 with its defaults, 2 CPUs |
+| Hotdata tables | Span streams, and the bridge's 15 s and 60 s rollups ([Hotdata settings](#hotdata-settings-for-clickstack)) |
+
+**Answers.** 77 of the 79 queries run on both, and each returns the same number of rows on both. One
+uses a function ClickHouse does not have, and one is a `system.tables` query that the bridge answers itself.
+
+**One query at a time, warm.** Medians of 5 runs per query, over the 77 queries. The ranges are three
+repeats of the whole test.
+
+| | ClickHouse | Hotdata through the bridge | Hotdata without the bridge |
+|---|---|---|---|
+| All 77 queries, summed | 2.72–2.73 s | 2.91–2.95 s | 4.87–4.99 s |
+| Median query | 21–22 ms | 36 ms | 45–46 ms |
+| 90th percentile query | 61–63 ms | 81–85 ms | 120–129 ms |
+
+- Through the bridge, the whole set takes about 7% longer than on ClickHouse.
+- The bridge is faster than ClickHouse on 30 of the 77 queries and slower on 47. Its rollups and caches
+  answer time-bucketed counts, service lists and attribute key lists in a few milliseconds. The other
+  queries mostly take 1 to 4 times as long as on ClickHouse; three take more than 4 times.
+- Without the bridge, Hotdata takes about twice as long as ClickHouse per query.
+- On a dataset this small, a fixed cost per request decides most of the gap.
+
+**Under load.** Each client sends the whole query list again and again for 120 seconds. Each system is
+restarted and warmed before each level.
+
+| Clients | ClickHouse: answers a second | p50 / p95 | Bridge: answers a second | p50 / p95 |
+|---|---|---|---|---|
+| 1 | 29.5 | 21 / 107 ms | 18.2 | 51 / 144 ms |
+| 2 | 42.8 | 27 / 155 ms | 35.5 | 49 / 143 ms |
+| 4 | 43.0 | 55 / 316 ms | 39.6 | 102 / 253 ms |
+| 8 | 42.1 | 95 / 719 ms | 40.1 | 226 / 469 ms |
+| 16 | 40.4 | 171 / 1,607 ms | 39.3 | 497 / 909 ms |
+| 32 | 38.9 | 322 / 3,402 ms | 38.5 | 1,103 / 1,620 ms |
+
+- No errors, no restarts and no out-of-memory kills on either system at any level.
+- Both level off at about 40 answers a second from 4 clients on. ClickHouse answers more at every level;
+  the gap is largest at 1 and 2 clients.
+- The bridge queues queries (2 in flight by default). That gives a higher median and a lower tail: at 32
+  clients the 95th percentile is 1.6 s through the bridge and 3.4 s on ClickHouse.
+
+What this does not show: larger data, real ingest running at the same time, or ClickStack pages outside
+the ones listed.
 
 ## Limitations
 
