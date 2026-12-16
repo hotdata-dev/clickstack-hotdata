@@ -63,6 +63,10 @@ runtimedb:
     # of memory under concurrent load in our tests. Off, the engine pod also
     # runs under the RuntimeDefault seccomp profile (Pod Security baseline).
     enabled: false
+  idIndex:
+    # ClickStack's queries do not need it. Off was about 15% more throughput
+    # in our load tests.
+    enabled: false
 
 postgres:
   mode: bundled
@@ -147,4 +151,5 @@ accepts in a Secret and set `clickstackBridge.hotdata.existingSecret` (key `toke
 token needs write access to the database.
 
 The bridge settings are under `clickstackBridge` in the chart values (`maxConcurrent`, `cacheMb`, ...). See
-[Bridge settings](../README.md#bridge-settings) for what they do.
+[Bridge settings](../README.md#bridge-settings) for what they do. Set `maxConcurrent` to about twice the
+engine's CPUs, for example `"8"` for a 4-CPU engine.
