@@ -15,7 +15,8 @@ Choose where Hotdata runs:
 | Hotdata runs | Install |
 |---|---|
 | In your own Kubernetes cluster, on-prem or in your cloud account | [Option A: Helm](#option-a-helm-on-your-kubernetes-cluster). The `hotdata-core` chart runs the engine and the bridge |
-| In Hotdata cloud | [Option B: Hotdata cloud](#option-b-hotdata-cloud). You run only the bridge |
+| In Hotdata cloud, with your own ClickStack | [Option B: Hotdata cloud](#option-b-hotdata-cloud). You run only the bridge |
+| In Hotdata cloud, and you want a new ClickStack on your machine | [Docker Compose, step by step](deploy/README.md#with-hotdata-cloud-step-by-step). It runs ClickStack and the bridge together. This is the quickest way to try it |
 
 Both options need ClickStack (tested with 2.44.0) and ClickStack's OTel tables in schema `default` of one
 Hotdata database: `otel_logs`, `otel_traces`, `otel_metrics_gauge`, `otel_metrics_sum` and
@@ -161,8 +162,9 @@ The bridge settings are under `clickstackBridge` in the chart values (`maxConcur
 
 ### Option B: Hotdata cloud
 
-Run the bridge near your ClickStack and point it at Hotdata cloud. You need an API key, your workspace id, and
-the id of the database that holds the OTel tables:
+Run the bridge near your ClickStack and point it at Hotdata cloud. You need an API key (created on the
+workspace's API Keys page in the Hotdata app), your workspace id, and the id of the database that holds the
+OTel tables:
 
 ```bash
 docker run -d --name hotdata-bridge -p 127.0.0.1:8123:8123 \
@@ -177,7 +179,10 @@ docker logs -f hotdata-bridge       # one log line per query
 ```
 
 Load the tables with `hotdata databases load` as in step 3, but sign in with `hotdata auth login` instead
-of exporting the three variables: Hotdata cloud needs your real API key and workspace. Then declare the
+of exporting the three variables: Hotdata cloud needs your real API key and workspace. `hotdata workspaces
+list` prints the workspace id; without it every query fails with `workspace_not_found`. The full sequence,
+from an empty workspace to a running ClickStack, is in
+[deploy/README.md](deploy/README.md#with-hotdata-cloud-step-by-step). Then declare the
 rollups once: `docker exec hotdata-bridge python bridge.py --declare-rollups`. On Kubernetes, run the same
 image as a Deployment with these variables and a Service on port 8123. To run ClickStack and the bridge
 together with Docker Compose, see [deploy/README.md](deploy/README.md).
@@ -247,7 +252,7 @@ Do these on the Hotdata side:
 |---|---|---|
 | `HOTDATA_URL` | `http://localhost:3000` | Hotdata API address |
 | `HOTDATA_API_KEY` | none | API key |
-| `HOTDATA_WORKSPACE` | none | Workspace |
+| `HOTDATA_WORKSPACE` | none | Workspace id. Required with Hotdata cloud |
 | `HOTDATA_DATABASE_ID` | required | Database that holds the OTel tables |
 | `BRIDGE_PORT` | `8123` | Listen port |
 | `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. 2 was best on a 4-CPU engine; a larger engine may want more |
