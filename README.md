@@ -13,6 +13,17 @@ browser ─▶ ClickStack app ─▶ its ClickHouse proxy ─▶ bridge (:8123) 
                                                           └▶ system.* answered locally (from the schemas)
 ```
 
+![ClickStack log search running on Hotdata: a histogram by severity and a table of log lines](docs/images/clickstack-logs-search.png)
+
+*ClickStack's log search, answered by Hotdata cloud through the bridge: 988,959 log rows scanned.*
+
+<details>
+<summary>Services dashboard</summary>
+
+![ClickStack Services dashboard running on Hotdata: error rate, throughput, latency and the most time-consuming endpoints](docs/images/clickstack-services-dashboard.png)
+
+</details>
+
 ## Contents
 
 - [Quick start](#quick-start)
