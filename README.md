@@ -161,8 +161,9 @@ The bridge settings are under `clickstackBridge` in the chart values (`maxConcur
 
 ### Option B: Hotdata cloud
 
-Run the bridge near your ClickStack and point it at Hotdata cloud. You need an API key, your workspace id, and
-the id of the database that holds the OTel tables:
+Run the bridge near your ClickStack and point it at Hotdata cloud. You need an API key (created on the
+workspace's API Keys page in the Hotdata app), your workspace id, and the id of the database that holds the
+OTel tables:
 
 ```bash
 docker run -d --name hotdata-bridge -p 127.0.0.1:8123:8123 \

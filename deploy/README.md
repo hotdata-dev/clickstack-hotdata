@@ -9,8 +9,12 @@ cp .env.example .env     # set HOTDATA_URL, HOTDATA_API_KEY, HOTDATA_WORKSPACE, 
 docker compose up -d     # builds the bridge image from this repo the first time
 ```
 
-Open ClickStack at `FRONTEND_URL` (default http://localhost:8080) and create the first user. The `hotdata`
-connection and the Logs, Traces and Metrics sources are already there.
+Open ClickStack at `FRONTEND_URL` (default http://localhost:8080) and create the first user. A new
+ClickStack then has the `hotdata` connection and the Logs, Traces and Metrics sources already, from
+`DEFAULT_CONNECTIONS` and `DEFAULT_SOURCES` in `compose.yaml`.
+
+To stop it: `docker compose down`. Add `-v` to also remove ClickStack's MongoDB volume (users, saved
+searches, dashboards). The data in Hotdata is not touched.
 
 `FRONTEND_URL` must be the host and port your browser uses. ClickStack sets its session cookie for that
 host: with `http://localhost:8080`, a browser on `http://127.0.0.1:8080` logs in but every `/api` call stays 401.
@@ -38,8 +42,11 @@ After a `git pull`, rebuild the bridge image with `docker compose up -d --build`
    hotdata query -d <database id> 'SELECT count(*) FROM "default".otel_logs'
    ```
 
-3. Fill in `.env`. The bridge needs an API key: the CLI's login session does not work for it. The
-   workspace id is required with Hotdata cloud; without it every query fails with `workspace_not_found`.
+3. Create an API key and fill in `.env`. The bridge needs an API key: the CLI's login session does not
+   work for it. In the Hotdata app, open the workspace's API Keys page
+   (`https://app.hotdata.dev/api-keys/<workspace id>/`) and choose Create New API Key. A read key runs
+   queries; declaring rollups needs a key with write access. The workspace id is required with Hotdata
+   cloud; without it every query fails with `workspace_not_found`.
 
    ```bash
    HOTDATA_URL=https://api.hotdata.dev
