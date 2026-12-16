@@ -1,170 +1,103 @@
 # clickstack-hotdata
 
-`bridge.py` is a ClickHouse-compatible HTTP endpoint backed by Hotdata. Your ClickStack (HyperDX)
-connects to it as if it were ClickHouse; the queries run on Hotdata.
+[![Image](https://github.com/hotdata-dev/clickstack-hotdata/actions/workflows/image.yml/badge.svg)](https://github.com/hotdata-dev/clickstack-hotdata/actions/workflows/image.yml)
+
+Run [ClickStack](https://clickhouse.com/docs/use-cases/observability/clickstack) (HyperDX) on
+[Hotdata](https://hotdata.dev) instead of ClickHouse.
+
+`clickstack-hotdata` is a small bridge: a ClickHouse-compatible HTTP endpoint backed by Hotdata. ClickStack
+connects to it as if it were ClickHouse, and the queries run on Hotdata. ClickStack itself is not changed.
 
 ```
 browser ─▶ ClickStack app ─▶ its ClickHouse proxy ─▶ bridge (:8123) ─▶ Hotdata /v1/query
                                                           └▶ system.* answered locally (from the schemas)
 ```
 
+## Contents
+
+- [Quick start](#quick-start)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Load your data](#load-your-data)
+- [Connect your ClickStack](#connect-your-clickstack)
+- [Hotdata settings for ClickStack](#hotdata-settings-for-clickstack)
+- [Bridge settings](#bridge-settings)
+- [How a request is answered](#how-a-request-is-answered)
+- [Limitations](#limitations)
+- [Security](#security)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+
+## Quick start
+
+This runs a new ClickStack on your machine against a database in Hotdata cloud. You need Docker, a Hotdata
+account, the [`hotdata` CLI](https://hotdata.dev/install), and ClickStack's five OTel tables as Parquet
+files.
+
+```bash
+git clone https://github.com/hotdata-dev/clickstack-hotdata
+cd clickstack-hotdata/deploy
+
+# 1. Load the tables into a new Hotdata database
+hotdata auth login
+hotdata databases create --name clickstack        # prints the database id
+for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
+  hotdata databases load --database <database id> --schema default --table $t --file $t.parquet
+done
+
+# 2. Point the bridge at it
+cp .env.example .env      # set HOTDATA_API_KEY, HOTDATA_WORKSPACE, HOTDATA_DATABASE_ID
+
+# 3. Start ClickStack and the bridge
+docker compose up -d
+```
+
+Open http://localhost:8080, create the first user, and set the time range to one that holds your data.
+
+Each step in detail, including where to get the API key and the workspace id:
+[deploy/README.md](deploy/README.md#with-hotdata-cloud-step-by-step).
+
+## Requirements
+
+- **ClickStack** 2.44.0 (the version tested).
+- **A Hotdata database** with ClickStack's OTel tables in schema `default`: `otel_logs`, `otel_traces`,
+  `otel_metrics_gauge`, `otel_metrics_sum` and `otel_metrics_histogram`.
+- **A private network** for the bridge. It serves one database and has no authentication
+  (see [Security](#security)).
+
 ## Install
 
 Choose where Hotdata runs:
 
-| Hotdata runs | Install |
-|---|---|
-| In your own Kubernetes cluster, on-prem or in your cloud account | [Option A: Helm](#option-a-helm-on-your-kubernetes-cluster). The `hotdata-core` chart runs the engine and the bridge |
-| In Hotdata cloud, with your own ClickStack | [Option B: Hotdata cloud](#option-b-hotdata-cloud). You run only the bridge |
-| In Hotdata cloud, and you want a new ClickStack on your machine | [Docker Compose, step by step](deploy/README.md#with-hotdata-cloud-step-by-step). It runs ClickStack and the bridge together. This is the quickest way to try it |
-
-Both options need ClickStack (tested with 2.44.0) and ClickStack's OTel tables in schema `default` of one
-Hotdata database: `otel_logs`, `otel_traces`, `otel_metrics_gauge`, `otel_metrics_sum` and
-`otel_metrics_histogram`.
-
-The bridge serves one database and has **no authentication**. Keep it on a private network. The chart gives
-it no Ingress. With Docker, publish its port on localhost only.
+| Hotdata runs | ClickStack | Guide |
+|---|---|---|
+| Hotdata cloud | New, on your machine | [Quick start](#quick-start) (Docker Compose) |
+| Hotdata cloud | Your own | [Option B: Hotdata cloud](#option-b-hotdata-cloud). You run only the bridge |
+| Your Kubernetes cluster, on-prem or in your cloud account | Your own | [Option A: Helm](#option-a-helm-on-your-kubernetes-cluster). The `hotdata-core` chart runs the engine and the bridge |
+| Your Kubernetes cluster | New, in the same cluster | [deploy/kubernetes/README.md](deploy/kubernetes/README.md) (tested on Talos) |
 
 ### Option A: Helm on your Kubernetes cluster
 
-The `hotdata-core` chart is private. Its registry, `registry.hotdata.dev`, also holds the bridge image, at
-the version that was released with the chart.
+The private `hotdata-core` chart runs the Hotdata engine and the bridge. You need a Custom Deployment key
+from your Hotdata contact. The guide has four steps:
 
-You need:
+1. Get the registry login and the license.
+2. Install Hotdata.
+3. Load ClickStack's tables.
+4. Turn on the bridge.
 
-- A Custom Deployment key from your Hotdata contact.
-- Kubernetes 1.35 or later, with a default StorageClass.
-- For production: PostgreSQL 14 or later, and an S3 bucket or S3-compatible store (GCS with HMAC keys
-  works). Redis is optional. For an evaluation, the chart runs all three in the cluster.
-- `helm`, `kubectl`, and the [`hotdata` CLI](https://github.com/hotdata-dev/hotdata-cli) to load data.
-
-#### 1. Get the registry login and the license
-
-1. Sign in at https://app.hotdata.dev, open **Custom Deployment** (`/custom-deployment/`) and enter your key.
-2. Click **Generate credentials**. Save the registry username and password: the password is shown once.
-3. Download your license file (`<license-id>.license`). The engine does not start without it. Use the same
-   license on every cluster.
-
-The page also shows the chart URL, a `values.yaml` builder for your Postgres and bucket, and the
-`helm install` command for your account.
-
-#### 2. Install Hotdata
-
-```bash
-helm registry login registry.hotdata.dev -u '<registry username>'   # the name contains $: keep the quotes
-
-kubectl create namespace hotdata
-kubectl -n hotdata create secret docker-registry hotdata-registry \
-  --docker-server=registry.hotdata.dev \
-  --docker-username='<registry username>' \
-  --docker-password='<registry password>'
-```
-
-Write `values.yaml`. This example is the page's evaluation file (everything runs in the cluster), with the
-liquid cache turned off for ClickStack. For production, build the file on the page instead and add the same
-`liquidCache` setting.
-
-```yaml
-image:
-  pullSecrets: [hotdata-registry]
-
-runtimedb:
-  auth:
-    allowUnauthenticated: true      # evaluation only; see "Auth" below
-  liquidCache:
-    # Faster on ClickStack's queries. With the cache on, the engine ran out
-    # of memory under concurrent load in our tests. Off, the engine pod also
-    # runs under the RuntimeDefault seccomp profile (Pod Security baseline).
-    enabled: false
-
-postgres:
-  mode: bundled
-redis:
-  mode: bundled
-storage:
-  mode: bundled
-  bucket: runtimedb
-```
-
-```bash
-helm install hotdata-core oci://registry.hotdata.dev/hotdata/hotdata-core \
-  -n hotdata -f values.yaml \
-  --set-file license.key=<license-id>.license
-
-kubectl -n hotdata rollout status deploy/hotdata-core
-```
-
-On GKE, also set `runtimedb.egress.clusterCidrs` to your cluster's Service and Pod ranges. Without it the
-install stops and prints the `gcloud` command that shows them. For this and the other settings (managed
-Postgres, your bucket, JWT auth, sizing), read the chart's documentation:
-`helm show readme oci://registry.hotdata.dev/hotdata/hotdata-core`.
-
-On Talos, prepare the cluster first (a StorageClass, and scheduling on a single control-plane node): see
-[deploy/kubernetes/README.md](deploy/kubernetes/README.md).
-
-#### 3. Load ClickStack's tables
-
-Use the `hotdata` CLI with `HOTDATA_API_URL` set to your engine, for example to load Parquet files exported
-from your ClickHouse. The CLI needs an API key and a workspace. With `allowUnauthenticated`, any value works.
-
-```bash
-export HOTDATA_API_URL=http://hotdata-core:3000 HOTDATA_API_KEY=unused HOTDATA_WORKSPACE=unused
-
-hotdata databases create --name clickstack       # prints the database id
-for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
-  hotdata databases load --database <database id> --schema default --table $t --file $t.parquet
-done
-```
-
-`http://hotdata-core:3000` works inside the cluster. The bundled storage gives upload URLs that only resolve
-inside the cluster, so with it, run the CLI in a pod:
-
-```bash
-kubectl -n hotdata run loader --image=debian:bookworm-slim --restart=Never --command -- sleep 3600
-kubectl -n hotdata exec loader -- sh -c 'apt-get update -qq && apt-get install -y -qq curl xz-utils ca-certificates && curl -fsSL https://hotdata.dev/install | HOTDATA_NO_SKILLS=1 sh'
-for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
-  kubectl -n hotdata cp $t.parquet loader:/tmp/$t.parquet
-done
-kubectl -n hotdata exec -it loader -- bash    # then: . ~/.hotdata/cli/env; cd /tmp; run the commands above
-kubectl -n hotdata delete pod loader          # when done
-```
-
-With external S3 or GCS you can run the CLI on your machine instead: use
-`kubectl -n hotdata port-forward svc/hotdata-core 3000:3000` and `HOTDATA_API_URL=http://127.0.0.1:3000`.
-
-#### 4. Turn on the bridge
-
-```bash
-helm upgrade hotdata-core oci://registry.hotdata.dev/hotdata/hotdata-core \
-  -n hotdata --reuse-values \
-  --set clickstackBridge.enabled=true \
-  --set clickstackBridge.databaseId=<database id> \
-  --set clickstackBridge.declareRollups=true
-
-kubectl -n hotdata rollout status deploy/hotdata-core
-kubectl -n hotdata rollout restart deploy/hotdata-core-clickstack-bridge
-kubectl -n hotdata rollout status deploy/hotdata-core-clickstack-bridge
-kubectl -n hotdata logs deploy/hotdata-core-clickstack-bridge    # "rollup ...: declared", then one line per query
-```
-
-This upgrade also restarts the engine. The bridge declares the rollups when it starts, so restart it after
-the engine is ready. Declaring them again on a later start is safe.
-
-ClickStack connects to `http://hotdata-core-clickstack-bridge.hotdata:8123`. See
-[Connect your ClickStack](#connect-your-clickstack).
-
-**Auth.** With `allowUnauthenticated: true`, the bridge needs no token. With JWT auth, put a token the engine
-accepts in a Secret and set `clickstackBridge.hotdata.existingSecret` (key `token`). To declare rollups, the
-token needs write access to the database.
-
-The bridge settings are under `clickstackBridge` in the chart values (`maxConcurrent`, `cacheMb`, ...). See
-[Bridge settings](#bridge-settings) for what they do.
+Follow [docs/helm.md](docs/helm.md).
 
 ### Option B: Hotdata cloud
 
-Run the bridge near your ClickStack and point it at Hotdata cloud. You need an API key (created on the
-workspace's API Keys page in the Hotdata app), your workspace id, and the id of the database that holds the
-OTel tables:
+Run the bridge near your ClickStack and point it at Hotdata cloud.
+
+You need:
+
+- **An API key.** Create it on the workspace's API Keys page in the Hotdata app. The CLI's login session
+  does not work for the bridge.
+- **Your workspace id.** `hotdata workspaces list` prints it.
+- **The database id** of the database that holds the OTel tables ([Load your data](#load-your-data)).
 
 ```bash
 docker run -d --name hotdata-bridge -p 127.0.0.1:8123:8123 \
@@ -178,14 +111,29 @@ curl http://127.0.0.1:8123/ping     # Ok.
 docker logs -f hotdata-bridge       # one log line per query
 ```
 
-Load the tables with `hotdata databases load` as in step 3, but sign in with `hotdata auth login` instead
-of exporting the three variables: Hotdata cloud needs your real API key and workspace. `hotdata workspaces
-list` prints the workspace id; without it every query fails with `workspace_not_found`. The full sequence,
-from an empty workspace to a running ClickStack, is in
-[deploy/README.md](deploy/README.md#with-hotdata-cloud-step-by-step). Then declare the
-rollups once: `docker exec hotdata-bridge python bridge.py --declare-rollups`. On Kubernetes, run the same
-image as a Deployment with these variables and a Service on port 8123. To run ClickStack and the bridge
-together with Docker Compose, see [deploy/README.md](deploy/README.md).
+Then:
+
+1. Declare the rollups once: `docker exec hotdata-bridge python bridge.py --declare-rollups`.
+2. [Connect your ClickStack](#connect-your-clickstack).
+
+On Kubernetes, run the same image as a Deployment with these variables and a Service on port 8123.
+
+## Load your data
+
+The data must be in Hotdata, in schema `default` of your database, with ClickStack's OTel table layout.
+Load the five tables with your usual Hotdata ingest. For example, export one Parquet file per table from
+ClickHouse and load them with the `hotdata` CLI:
+
+```bash
+hotdata auth login                                # Hotdata cloud
+hotdata databases create --name clickstack        # prints the database id
+for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
+  hotdata databases load --database <database id> --schema default --table $t --file $t.parquet
+done
+```
+
+For an engine in your own cluster, set `HOTDATA_API_URL` instead of signing in:
+[Helm guide, step 3](docs/helm.md#3-load-clickstacks-tables).
 
 ## Connect your ClickStack
 
@@ -218,16 +166,7 @@ The bridge address depends on where ClickStack runs:
 ClickStack sets its session cookie for the address in `FRONTEND_URL`. Open the UI on exactly that host and
 port; with `http://localhost:8080` set, a browser on `http://127.0.0.1:8080` logs in but every `/api` call stays 401.
 
-To run a new ClickStack and the bridge together instead, use the Docker Compose example in
-[deploy/README.md](deploy/README.md).
-To run Hotdata, the bridge and ClickStack in Kubernetes (tested on Talos), see
-[deploy/kubernetes/README.md](deploy/kubernetes/README.md).
-
-## Load your data
-
-The data must be in Hotdata, in schema `default` of your database, with ClickStack's OTel table layout.
-Load the five tables with your usual Hotdata ingest, for example Parquet files exported from ClickHouse
-and loaded with the `hotdata` CLI ([step 3](#3-load-clickstacks-tables)).
+The Docker Compose example sets the connection and the sources for you.
 
 ## Hotdata settings for ClickStack
 
@@ -244,9 +183,12 @@ Do these on the Hotdata side:
   ```
 
   Or set `BRIDGE_DECLARE_ROLLUPS=1` on the bridge to do it at start. With Helm, that is
-  `clickstackBridge.declareRollups=true` ([step 4](#4-turn-on-the-bridge)).
+  `clickstackBridge.declareRollups=true` ([Helm guide, step 4](docs/helm.md#4-turn-on-the-bridge)).
 
 ## Bridge settings
+
+Set these as environment variables on the bridge. With Helm they are under `clickstackBridge` in the chart
+values.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -266,16 +208,6 @@ Do these on the Hotdata side:
 By default ClickStack waits in the queue under load instead of getting errors. The cost is slow answers
 under load.
 
-## Limitations
-
-- One Hotdata database, no authentication, and each answer is built in memory (no streaming).
-- Tested: log search, trace search, trace waterfall, Services dashboard, chart explorer and service map.
-  Not tried: alerts, dashboards built in the UI, sessions, Kubernetes and PromQL pages, histogram metric
-  charts, and pre-aggregated `-Merge` tables.
-- `system.*` queries are answered by one pattern per query shape ClickStack sends. Any other `system.*`
-  query fails with `NOT_IMPLEMENTED` (code 48), so a new ClickStack version that sends a new shape fails
-  visibly.
-
 ## How a request is answered
 
 | Request | Answered by |
@@ -292,6 +224,45 @@ placeholders. A value is filled in as a literal of its type: a number has to be 
 an `Array` may hold only literals, and a date, time, UUID or Decimal is cast to its type.
 Errors are returned in ClickHouse's `Code: N. DB::Exception: …` shape.
 
+## Limitations
+
+- One Hotdata database, no authentication, and each answer is built in memory (no streaming).
+- Tested: log search, trace search, trace waterfall, Services dashboard, chart explorer and service map.
+  Not tried: alerts, dashboards built in the UI, sessions, Kubernetes and PromQL pages, histogram metric
+  charts, and pre-aggregated `-Merge` tables.
+- `system.*` queries are answered by one pattern per query shape ClickStack sends. Any other `system.*`
+  query fails with `NOT_IMPLEMENTED` (code 48), so a new ClickStack version that sends a new shape fails
+  visibly.
+
+## Security
+
+The bridge has **no authentication** and serves one database to anyone who can reach it.
+
+- Keep it on a private network.
+- With Docker, publish its port on localhost only (`-p 127.0.0.1:8123:8123`). The Compose example gives
+  it no port on the host.
+- The `hotdata-core` chart gives it no Ingress.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Every query fails with `workspace_not_found` | `HOTDATA_WORKSPACE` is empty. Hotdata cloud requires it | Set it to the id from `hotdata workspaces list` |
+| You can log in to ClickStack, but every `/api` call returns 401 | The browser address is not `FRONTEND_URL`. `localhost` and `127.0.0.1` are different cookies | Open the UI on exactly the host and port in `FRONTEND_URL` |
+| Search shows no rows | Search opens on the last 15 minutes, and your data is older | Set the time range to one that holds your data |
+| A query fails with `NOT_IMPLEMENTED` (code 48) | ClickStack sent a `system.*` query the bridge has no pattern for | Use the tested ClickStack version, or open an issue with the query |
+
+To see what ClickStack sends, read the bridge log. It has one line per query, with `"ok"` and the row
+count: `docker logs -f hotdata-bridge`, or `docker compose logs -f bridge`.
+
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+To run the tests, run the bridge from source or build the image, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+| Path | Contents |
+|---|---|
+| `bridge.py` | The bridge |
+| `tests/` | Unit tests. They need no Hotdata or ClickStack |
+| `deploy/` | Docker Compose example, and `clickstack-sources.json` for ClickStack's sources |
+| `deploy/kubernetes/` | Hotdata, the bridge and ClickStack in one cluster |
+| `docs/helm.md` | Install with the `hotdata-core` chart |
