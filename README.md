@@ -187,7 +187,10 @@ Do these on the Hotdata side:
 - Turn the engine's liquid cache off (`runtimedb.liquidCache.enabled=false` in the `hotdata-core` chart).
   It was faster, and under load the cache-on engine ran out of memory in our tests.
 - Load the logs' `Body` column as indexed text. It makes word search about 30% faster.
-- Leave the engine's ID index off. It made trace lookups slower.
+- Turn the engine's ID index off (`runtimedb.idIndex.enabled=false` in the chart). ClickStack's queries do not
+  need it, and off was about 15% more throughput in our load tests.
+- Set `BRIDGE_MAX_CONCURRENT` (`clickstackBridge.maxConcurrent` in the chart) to about twice the engine's CPUs.
+  See [Bridge settings](#bridge-settings).
 - After the data is loaded, declare the rollups once. It waits until they are built:
 
   ```bash
@@ -209,7 +212,7 @@ values.
 | `HOTDATA_WORKSPACE` | none | Workspace id. Required with Hotdata cloud |
 | `HOTDATA_DATABASE_ID` | required | Database that holds the OTel tables |
 | `BRIDGE_PORT` | `8123` | Listen port |
-| `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. 2 was best on a 4-CPU engine; a larger engine may want more |
+| `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. Set it to about twice the engine's CPUs: on a 4-CPU engine, `8` gave about twice the throughput of the default in our load tests |
 | `BRIDGE_REFUSED_QUEUE` | `1` | Retry refused queries in order. `0` turns the queue off |
 | `BRIDGE_OVERLOAD_WAIT_SECS` | `600` | How long a query waits |
 | `BRIDGE_SAMPLE_CACHE_SECS` | `60` | Keep ClickStack's value suggestions (the dropdown under the search box). `0` turns it off |
