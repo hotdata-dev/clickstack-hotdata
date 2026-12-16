@@ -40,6 +40,7 @@ cd clickstack-hotdata/deploy
 
 # 1. Load the tables into a new Hotdata database
 hotdata auth login
+hotdata workspaces list                           # prints the workspace id
 hotdata databases create --name clickstack        # prints the database id
 for t in otel_logs otel_traces otel_metrics_gauge otel_metrics_sum otel_metrics_histogram; do
   hotdata databases load --database <database id> --schema default --table $t --file $t.parquet
