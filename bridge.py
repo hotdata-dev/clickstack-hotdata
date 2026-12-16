@@ -464,9 +464,12 @@ def render(table, fmt, url_args, elapsed):
 # from a failed query.
 #
 # Two settings, both on by default, turn more of that refusal into waiting.
-# Without them, 3 users opening the 6 h service map at once got errors. Cap 2
-# with the queue is what a 4-CPU, 8 GiB engine took without errors in load
-# tests; a larger engine may want a higher cap.
+# Without them, 3 users opening the 6 h service map at once got errors. The
+# default cap of 2 is cautious. In later load tests a 4-CPU, 8 GiB engine took
+# a cap of 8 with no errors at up to 32 clients, at about twice the
+# throughput, on a dataset of 1.6M spans: about twice the engine's CPUs is a
+# good cap. Lower it if queries are refused or the engine runs short of
+# memory, which larger data makes more likely.
 #
 #   BRIDGE_MAX_CONCURRENT=n  at most n queries are in flight to hotdata at once
 #       (default 2; 0 for no limit); the rest wait their turn, first come first

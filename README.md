@@ -212,7 +212,7 @@ values.
 | `HOTDATA_WORKSPACE` | none | Workspace id. Required with Hotdata cloud |
 | `HOTDATA_DATABASE_ID` | required | Database that holds the OTel tables |
 | `BRIDGE_PORT` | `8123` | Listen port |
-| `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. Set it to about twice the engine's CPUs: on a 4-CPU engine, `8` gave about twice the throughput of the default in our load tests |
+| `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. Set it to about twice the engine's CPUs: on a 4-CPU, 8 GiB engine, `8` gave about twice the throughput of the default in our load tests, with no errors at up to 32 clients. Lower it if queries are refused or the engine runs short of memory |
 | `BRIDGE_REFUSED_QUEUE` | `1` | Retry refused queries in order. `0` turns the queue off |
 | `BRIDGE_OVERLOAD_WAIT_SECS` | `600` | How long a query waits |
 | `BRIDGE_SAMPLE_CACHE_SECS` | `60` | Keep ClickStack's value suggestions (the dropdown under the search box). `0` turns it off |
