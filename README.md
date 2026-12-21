@@ -26,6 +26,7 @@ browser ─▶ ClickStack app ─▶ its ClickHouse proxy ─▶ bridge (:8123) 
 
 ## Contents
 
+- [Benchmark](#benchmark)
 - [Quick start](#quick-start)
 - [Requirements](#requirements)
 - [Install](#install)
@@ -38,6 +39,19 @@ browser ─▶ ClickStack app ─▶ its ClickHouse proxy ─▶ bridge (:8123) 
 - [Security](#security)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+
+## Benchmark
+
+ClickStack's own queries on Hotdata and on ClickHouse, each with 4 CPUs and 8 GiB and the same 1.62 million
+spans and 989,000 logs (2026-12-21):
+
+![Answers a second and 95th percentile response time at 1 to 32 clients](docs/images/benchmark-gke-20261221.svg)
+
+- From 8 clients on, Hotdata answers 2.2 to 2.5 times as many queries a second as ClickHouse.
+- At 32 clients the 95th percentile response time is 888 ms on Hotdata and 4,121 ms on ClickHouse.
+- With one client, ClickHouse's median query is faster (26 ms against 49 ms).
+
+Setup, method and all the numbers: [docs/benchmark.md](docs/benchmark.md).
 
 ## Quick start
 
