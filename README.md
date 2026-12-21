@@ -42,22 +42,36 @@ browser ─▶ ClickStack app ─▶ its ClickHouse proxy ─▶ bridge (:8123) 
 
 ## Benchmark
 
-ClickStack's own queries on Hotdata and on ClickHouse, each with 4 CPUs and 8 GiB and the same 1.62 million
-spans and 989,000 logs (2026-12-21):
+We ran ClickStack's own queries on Hotdata and on ClickHouse (2026-12-21). Each had 4 CPUs, 8 GiB and the
+same data: 1.62 million spans and 989,000 logs.
 
 ![Answers a second and 95th percentile response time at 1 to 32 clients](docs/images/benchmark-gke-20261221.svg)
 
-- From 8 clients on, Hotdata answers 2.2 to 2.5 times as many queries a second as ClickHouse.
-- At 32 clients the 95th percentile response time is 888 ms on Hotdata and 4,121 ms on ClickHouse.
-- With one client, ClickHouse's median query is faster (26 ms against 49 ms).
+| | ClickHouse | Hotdata |
+|---|---|---|
+| Answers a second, 8 clients | 37.3 | 81.8 |
+| Answers a second, 32 clients | 32.9 | 81.6 |
+| 95th percentile response time, 32 clients | 4,121 ms | 888 ms |
+| Median query, 1 client | 26 ms | 49 ms |
 
-Setup, method and all the numbers: [docs/benchmark.md](docs/benchmark.md).
+- **Under load, Hotdata answers more.** From 8 clients on, it answers 2.2 to 2.5 times as many queries a
+  second as ClickHouse.
+- **Under load, Hotdata answers sooner.** At 32 clients its 95th percentile response time is less than a
+  quarter of ClickHouse's.
+- **With one client, ClickHouse is faster.** Its median query takes 26 ms against 49 ms.
+
+For the setup, the method and all the numbers, see [docs/benchmark.md](docs/benchmark.md).
 
 ## Quick start
 
-This runs a new ClickStack on your machine against a database in Hotdata cloud. You need Docker, a Hotdata
-account, the [`hotdata` CLI](https://hotdata.dev/install), and ClickStack's five OTel tables as Parquet
-files.
+This runs a new ClickStack on your machine against a database in Hotdata cloud.
+
+You need:
+
+- Docker
+- A Hotdata account
+- The [`hotdata` CLI](https://hotdata.dev/install)
+- ClickStack's five OTel tables as Parquet files
 
 ```bash
 git clone https://github.com/hotdata-dev/clickstack-hotdata
@@ -78,9 +92,9 @@ cp .env.example .env      # set HOTDATA_API_KEY, HOTDATA_WORKSPACE, HOTDATA_DATA
 docker compose up -d
 ```
 
-Open http://localhost:8080, create the first user, and set the time range to one that holds your data.
+Then open http://localhost:8080, create the first user, and set the time range to one that holds your data.
 
-Each step in detail, including where to get the API key and the workspace id:
+For each step in detail, including where to get the API key and the workspace id, see
 [deploy/README.md](deploy/README.md#with-hotdata-cloud-step-by-step).
 
 ## Requirements
@@ -93,7 +107,7 @@ Each step in detail, including where to get the API key and the workspace id:
 
 ## Install
 
-Choose where Hotdata runs:
+Choose the row that matches where Hotdata and ClickStack run:
 
 | Hotdata runs | ClickStack | Guide |
 |---|---|---|
@@ -172,14 +186,20 @@ For an engine in your own cluster, set `HOTDATA_API_URL` instead of signing in:
    | Username | `default` |
    | Password | empty |
 
-2. In Team Settings, add the sources under Sources. Create a Logs, a Traces and a Metrics source with
-   Server Connection `hotdata` and database `default`. The column expressions are in
-   [deploy/clickstack-sources.json](deploy/clickstack-sources.json), in the key format that `DEFAULT_SOURCES`
-   takes, not the UI labels. For example `timestampValueExpression` is the Timestamp Column. The same file's
-   content is `DEFAULT_SOURCES` in [deploy/compose.yaml](deploy/compose.yaml), which a new ClickStack reads
-   (with `DEFAULT_CONNECTIONS`) at start.
+2. In Team Settings, add the sources under Sources. Create a Logs, a Traces and a Metrics source, each with
+   Server Connection `hotdata` and database `default`.
 
-The bridge address depends on where ClickStack runs:
+   - The column expressions are in [deploy/clickstack-sources.json](deploy/clickstack-sources.json).
+   - That file uses the key names that `DEFAULT_SOURCES` takes, not the UI labels. For example,
+     `timestampValueExpression` is the Timestamp Column.
+   - A new ClickStack reads the same content at start, from `DEFAULT_SOURCES` and `DEFAULT_CONNECTIONS` in
+     [deploy/compose.yaml](deploy/compose.yaml).
+
+The Docker Compose example sets the connection and the sources for you.
+
+### The bridge address
+
+The Host value depends on where ClickStack runs:
 
 | ClickStack runs | Host |
 |---|---|
@@ -189,30 +209,31 @@ The bridge address depends on where ClickStack runs:
 | On the host, not in Docker | `http://127.0.0.1:8123` |
 | On another machine | `http://<bridge host>:8123`, on a private network only |
 
-ClickStack sets its session cookie for the address in `FRONTEND_URL`. Open the UI on exactly that host and
-port; with `http://localhost:8080` set, a browser on `http://127.0.0.1:8080` logs in but every `/api` call stays 401.
-
-The Docker Compose example sets the connection and the sources for you.
+> [!NOTE]
+> Open the ClickStack UI on exactly the host and port in `FRONTEND_URL`. ClickStack sets its session cookie
+> for that address. With `http://localhost:8080` set, a browser on `http://127.0.0.1:8080` logs in, but every
+> `/api` call returns 401.
 
 ## Hotdata settings for ClickStack
 
-Do these on the Hotdata side:
+These settings gave the best results in our tests. The chart values are for the `hotdata-core` chart.
 
-- Turn the engine's liquid cache off (`runtimedb.liquidCache.enabled=false` in the `hotdata-core` chart).
-  It was faster, and under load the cache-on engine ran out of memory in our tests.
-- Load the logs' `Body` column as indexed text. It makes word search about 30% faster.
-- Turn the engine's ID index off (`runtimedb.idIndex.enabled=false` in the chart). ClickStack's queries do not
-  need it, and off was about 15% more throughput in our load tests.
-- Set `BRIDGE_MAX_CONCURRENT` (`clickstackBridge.maxConcurrent` in the chart) to about twice the engine's CPUs.
-  See [Bridge settings](#bridge-settings).
-- After the data is loaded, declare the rollups once. It waits until they are built:
+| Do this | How | Why |
+|---|---|---|
+| Turn the engine's liquid cache off | `runtimedb.liquidCache.enabled=false` | Off was faster. Under load, the engine with the cache on ran out of memory |
+| Turn the engine's ID index off | `runtimedb.idIndex.enabled=false` | ClickStack's queries do not need it. Off gave about 15% more throughput |
+| Load the logs' `Body` column as indexed text | When you load the data | Word search is about 30% faster |
+| Let the bridge send more queries at once | `BRIDGE_MAX_CONCURRENT`, or `clickstackBridge.maxConcurrent`: about twice the engine's CPUs | See [Bridge settings](#bridge-settings) |
+| Declare the rollups | Once, after the data is loaded (below) | Hotdata answers ClickStack's time charts from them |
 
-  ```bash
-  docker exec hotdata-bridge python bridge.py --declare-rollups
-  ```
+To declare the rollups, run this command. It waits until they are built:
 
-  Or set `BRIDGE_DECLARE_ROLLUPS=1` on the bridge to do it at start. With Helm, that is
-  `clickstackBridge.declareRollups=true` ([Helm guide, step 4](docs/helm.md#4-turn-on-the-bridge)).
+```bash
+docker exec hotdata-bridge python bridge.py --declare-rollups
+```
+
+Or set `BRIDGE_DECLARE_ROLLUPS=1` on the bridge to do it at start. With Helm, that is
+`clickstackBridge.declareRollups=true` ([Helm guide, step 4](docs/helm.md#4-turn-on-the-bridge)).
 
 ## Bridge settings
 
@@ -226,7 +247,7 @@ values.
 | `HOTDATA_WORKSPACE` | none | Workspace id. Required with Hotdata cloud |
 | `HOTDATA_DATABASE_ID` | required | Database that holds the OTel tables |
 | `BRIDGE_PORT` | `8123` | Listen port |
-| `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. Set it to about twice the engine's CPUs: on a 4-CPU, 8 GiB engine, `8` gave about twice the throughput of the default in our load tests, with no errors at up to 32 clients. Lower it if queries are refused or the engine runs short of memory |
+| `BRIDGE_MAX_CONCURRENT` | `2` | Queries in flight to Hotdata. `0` is no cap. See the note below |
 | `BRIDGE_REFUSED_QUEUE` | `1` | Retry refused queries in order. `0` turns the queue off |
 | `BRIDGE_OVERLOAD_WAIT_SECS` | `600` | How long a query waits |
 | `BRIDGE_SAMPLE_CACHE_SECS` | `60` | Keep ClickStack's value suggestions (the dropdown under the search box). `0` turns it off |
@@ -234,8 +255,12 @@ values.
 | `BRIDGE_CACHE_MB` | `256` | Memory for the caches |
 | `BRIDGE_RESULT_MAX_ROWS` / `BRIDGE_RESULT_MAX_MB` | `1000000` / `64` | Largest answer the bridge returns |
 
-By default ClickStack waits in the queue under load instead of getting errors. The cost is slow answers
-under load.
+**`BRIDGE_MAX_CONCURRENT`.** Set it to about twice the engine's CPUs. On an engine with 4 CPUs and 8 GiB,
+`8` gave about twice the throughput of the default in our load tests, with no errors at up to 32 clients.
+Lower it if queries are refused or the engine runs short of memory.
+
+**The queue.** By default, ClickStack waits in the queue under load instead of getting errors. The cost is
+slower answers under load.
 
 ## How a request is answered
 
@@ -245,23 +270,29 @@ under load.
 | `system.*` | Emulated in the bridge from the Hotdata schemas |
 | `DESCRIBE`, `SHOW DATABASES / TABLES`, `version()`, `EXPLAIN ESTIMATE` | Emulated in the bridge from the same schemas |
 
-Formats: `JSON`, `JSONCompact`, `JSONEachRow`, `JSONCompactEachRow[WithNames[AndTypes]]`,
-`TabSeparated[Raw|WithNames…]`. Column types come from the Arrow schema. Honors
-`date_time_output_format=iso` and `output_format_json_quote_64bit_integers`.
-Request shapes: `?query=`, body, and multipart (`param_*` fields) with `{name:Type}`
-placeholders. A value is filled in as a literal of its type: a number has to be a number,
-an `Array` may hold only literals, and a date, time, UUID or Decimal is cast to its type.
-Errors are returned in ClickHouse's `Code: N. DB::Exception: …` shape.
+What the bridge supports:
+
+- **Output formats:** `JSON`, `JSONCompact`, `JSONEachRow`, `JSONCompactEachRow[WithNames[AndTypes]]` and
+  `TabSeparated[Raw|WithNames…]`. Column types come from the Arrow schema.
+- **Output settings:** `date_time_output_format=iso` and `output_format_json_quote_64bit_integers`.
+- **Request shapes:** `?query=`, the request body, and multipart (`param_*` fields) with `{name:Type}`
+  placeholders.
+- **Parameters:** a value is filled in as a literal of its type. A number has to be a number, an `Array`
+  may hold only literals, and a date, time, UUID or Decimal is cast to its type.
+- **Errors:** returned in ClickHouse's `Code: N. DB::Exception: …` shape.
 
 ## Limitations
 
-- One Hotdata database, no authentication, and each answer is built in memory (no streaming).
-- Tested: log search, trace search, trace waterfall, Services dashboard, chart explorer and service map.
-  Not tried: alerts, dashboards built in the UI, sessions, Kubernetes and PromQL pages, histogram metric
-  charts, and pre-aggregated `-Merge` tables.
-- `system.*` queries are answered by one pattern per query shape ClickStack sends. Any other `system.*`
-  query fails with `NOT_IMPLEMENTED` (code 48), so a new ClickStack version that sends a new shape fails
-  visibly.
+- **One database.** A bridge serves one Hotdata database.
+- **No authentication.** See [Security](#security).
+- **No streaming.** Each answer is built in memory.
+- **Tested pages:** log search, trace search, trace waterfall, Services dashboard, chart explorer and
+  service map.
+- **Pages not tried:** alerts, dashboards built in the UI, sessions, Kubernetes and PromQL pages, histogram
+  metric charts, and pre-aggregated `-Merge` tables.
+- **`system.*` queries.** The bridge has one pattern for each query shape that ClickStack sends. Any other
+  `system.*` query fails with `NOT_IMPLEMENTED` (code 48). So a new ClickStack version that sends a new
+  shape fails visibly.
 
 ## Security
 
@@ -286,7 +317,7 @@ count: `docker logs -f hotdata-bridge`, or `docker compose logs -f bridge`.
 
 ## Development
 
-To run the tests, run the bridge from source or build the image, see [CONTRIBUTING.md](CONTRIBUTING.md).
+To run the tests, run the bridge from source, or build the image, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Path | Contents |
 |---|---|
